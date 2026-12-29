@@ -598,7 +598,7 @@ res, err := sty.Transform(ctx, doc.Root, xslt.TransformOptions{
 
 | Field | Type | Zero value | What it does |
 |---|---|---|---|
-| `Params` | `map[string]xdm.Sequence` | none | Values for top-level `xsl:param`, keyed by Clark name (`{uri}local`, or plain `local` for no namespace). |
+| `Params` | `map[string]xdm.Sequence` | none | Values for top-level `xsl:param`, keyed by Clark name (`{uri}local`, or plain `local` for no namespace). A value is converted to the parameter's declared `as` type by the function conversion rules (XSLT 3.0 §9.2.1): an `xs:untypedAtomic` is cast, and a value that does not convert — an `xs:string` supplied for `as="xs:integer"` — is `XTTE0590`. A name that is a static parameter is ignored here; set it through `CompileOptions.StaticParams`. |
 | `Documents` | `xpath.DocumentResolver` | disabled | Resolves `fn:doc` and `fn:document`, and `fn:transform`'s `stylesheet-location` and `source-location`. **Nil disables them**, which is the default: a stylesheet that can open arbitrary URIs is an SSRF and file-disclosure vector. A resolver that also implements `xslt.StreamingDocumentResolver` has a streamable `xsl:source-document` or `xsl:merge-source` stream its documents; see [below](#xsltstreamingdocumentresolver). |
 | `Collections` | `xpath.CollectionResolver` | disabled | Resolves `fn:collection`. **Nil disables it**, and setting `Documents` does not set this — the two are separate switches on purpose. |
 | `MaxDepth` | `int` | `DefaultMaxDepth` = 1000 | Template recursion limit, and the bound on `fn:transform` nesting. Catches a stylesheet with no base case. |
