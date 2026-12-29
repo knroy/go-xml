@@ -535,7 +535,7 @@ go-xml -xsl split.xsl -result-dir ./out catalogue.xml
 |---|---|
 | `-xsl` | the stylesheet to apply (required) |
 | `-o` | write to a file instead of stdout |
-| `-p name=value` | supply a top-level `xsl:param`; repeatable |
+| `-p name=value` | supply a top-level `xsl:param`, static (`static="yes"`) or not; repeatable. A name in a namespace is written `{uri}local`. The value is supplied as `xs:untypedAtomic`, so it is converted to the type the parameter declares (`-p n=5` for `as="xs:integer"`, `-p flag=true` for `as="xs:boolean"`); one that will not convert is `XTTE0590` |
 | `-allow-dir` | open `xsl:include`/`xsl:import`/`xsl:import-schema`/`doc()`/`document()` to further directories, each covering its subdirectories to any depth; the stylesheet's own directory is always readable. Empty or whitespace segments are ignored, never read as the working directory. It says *where*, not *what*: raw text, external entities and XInclude each need their own flag as well |
 | `-allow-doctype` | permit a `DOCTYPE` in the source |
 | `-catalog DIR` | answer `xsl:import-schema`'s references to the W3C schemas (`XMLSchema.xsd`, `xml.xsd`) from local copies in `DIR` instead of leaving them unresolved; see [validation.md](docs/validation.md#resolving-schemalocation) |
