@@ -122,6 +122,15 @@ for _, doc := range res.Secondary {
 Note the close-error handling: `defer f.Close()` would discard a flush failure,
 which is exactly when you most want to know.
 
+The engine does check that the `href` is a URI Reference, as XSLT 3.0 §25.1
+requires: a `%` that is not a two-digit hex escape, or a `[` or `]` anywhere
+but around an IPv6 literal host, fails the transform with `xsl:result-document:
+href "result-[1].xml" is not a valid URI reference`. That is a syntax check and
+nothing more — `../../x` and `http://example.org/x` are valid URI references,
+so the validation above is still yours to do. The CLI's `-result-dir` refuses
+an absolute path, an absolute URI, and anything resolving outside the
+directory.
+
 To write each result as it is produced instead of holding them all, give the
 transform `SecondaryOutput`. It is called with the result's absolute URI (the
 href resolved against the base output URI), still stylesheet-controlled, and

@@ -3,6 +3,7 @@ package xslt
 import (
 	"fmt"
 	"io"
+	"net/netip"
 	"strings"
 
 	"github.com/knroy/go-xml/v2/xdm"
@@ -170,6 +171,9 @@ func (i *resultDocumentInstr) Execute(rt *runtime, out *outputBuilder) error {
 			return err
 		}
 		href = v
+		if err := checkResultHref(href); err != nil {
+			return err
+		}
 	}
 
 	// XTDE1480: a result document cannot be created while building a
@@ -361,6 +365,73 @@ func checkResultURI(rt *runtime, href, resolvedHref string) error {
 				"result document", href)
 	}
 	return nil
+}
+
+// checkResultHref reports an href that is not a URI Reference. XSLT 3.0 §25.1
+// requires one and assigns no error code. §5.8 defines it as the lexical
+// space of xs:anyURI in XSD 1.0: RFC 2396 as amended by RFC 2732, after the
+// XLink §5.4 escaping. That escaping covers spaces and non-ASCII characters
+// but not "%", "[" or "]", so those must satisfy the grammar as written: "%"
+// introduces a two-digit hex escape, and square brackets delimit an IPv6
+// literal host and appear nowhere else.
+func checkResultHref(href string) error {
+	reason := ""
+	for i := 0; i < len(href) && reason == ""; i++ {
+		if href[i] == '%' && (i+2 >= len(href) || !isHexByte(href[i+1]) || !isHexByte(href[i+2])) {
+			reason = `"%" must introduce a two-digit hex escape`
+		}
+	}
+	if reason == "" && strings.ContainsAny(href, "[]") && !bracketsAreIPv6Host(href) {
+		reason = `"[" and "]" are allowed only around an IPv6 literal host`
+	}
+	if reason == "" {
+		return nil
+	}
+	return fmt.Errorf("xsl:result-document: href %q is not a valid URI reference: %s", href, reason)
+}
+
+// bracketsAreIPv6Host reports whether the only square brackets in s are the
+// pair around an IPv6 literal host (RFC 2732): "//" at the start or after a
+// scheme, optional userinfo, "[" IPv6address "]", optional port.
+func bracketsAreIPv6Host(s string) bool {
+	if strings.Count(s, "[") != 1 || strings.Count(s, "]") != 1 {
+		return false
+	}
+	i := strings.Index(s, "//")
+	if i < 0 || i > 0 && !isURISchemeColon(s[:i]) {
+		return false
+	}
+	auth := s[i+2:]
+	if j := strings.IndexAny(auth, "/?#"); j >= 0 {
+		auth = auth[:j]
+	}
+	host := auth[strings.LastIndexByte(auth, '@')+1:]
+	end := strings.IndexByte(host, ']')
+	if !strings.HasPrefix(host, "[") || end < 0 {
+		return false
+	}
+	addr, err := netip.ParseAddr(host[1:end])
+	if err != nil || !addr.Is6() || addr.Zone() != "" {
+		return false
+	}
+	port, hasPort := strings.CutPrefix(host[end+1:], ":")
+	return (hasPort || port == "") && strings.Trim(port, "0123456789") == ""
+}
+
+// isURISchemeColon reports whether s is a URI scheme and its colon:
+// ALPHA *( ALPHA / DIGIT / "+" / "-" / "." ) ":".
+func isURISchemeColon(s string) bool {
+	if len(s) < 2 || s[len(s)-1] != ':' {
+		return false
+	}
+	for i := 0; i < len(s)-1; i++ {
+		c := s[i]
+		letter := c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z'
+		if !letter && (i == 0 || !(c >= '0' && c <= '9' || c == '+' || c == '-' || c == '.')) {
+			return false
+		}
+	}
+	return true
 }
 
 // recordResultURI records href and resolvedHref as produced.
