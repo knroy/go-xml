@@ -248,7 +248,10 @@ func run() error {
 			"with several inputs, report failures and continue instead of stopping")
 		params = paramFlag{}
 	)
-	flag.Var(params, "p", "stylesheet parameter, name=value (repeatable)")
+	flag.Var(params, "p", "stylesheet parameter, name=value or {uri}name=value "+
+		"(repeatable). Sets a static or a non-static xsl:param; the value "+
+		"is supplied as xs:untypedAtomic and converted to the parameter's "+
+		"declared type")
 
 	flag.Usage = func() {
 		fmt.Fprintf(os.Stderr,
@@ -330,8 +333,19 @@ Exit status: 0 if every input transformed, 1 otherwise.
 	if err != nil {
 		return err
 	}
+	// Parameters arrive as strings and are supplied as xs:untypedAtomic, which
+	// the function conversion rules cast to the type a parameter declares:
+	// -p n=5 reaches an as="xs:integer" parameter as an integer. The same
+	// values go to the static phase and to the transform, since a command
+	// line cannot know which kind of xsl:param a name belongs to; each phase
+	// ignores a name the other owns.
+	tparams := map[string]xdm.Sequence{}
+	for k, v := range params {
+		tparams[k] = xdm.One(xdm.NewUntypedAtomic(v))
+	}
+
 	sheet, err := compileStylesheet(*sheetPath, resolver, schemas, *xpathVersion,
-		xslt.Compatibility{
+		tparams, xslt.Compatibility{
 			DropAttributesOnDocumentNode: *compatDropAttrs,
 		})
 	if err != nil {
@@ -356,13 +370,6 @@ Exit status: 0 if every input transformed, 1 otherwise.
 			return fmt.Errorf("-now %q: expected an xs:dateTime such as "+
 				"2024-01-15T09:00:00Z: %w", *nowStr, err)
 		}
-	}
-
-	// Parameters arrive as strings; the stylesheet sees them as xs:string,
-	// which is what a command line can honestly express.
-	tparams := map[string]xdm.Sequence{}
-	for k, v := range params {
-		tparams[k] = xdm.One(xdm.NewString(v))
 	}
 
 	cfg := transformCfg{
@@ -424,7 +431,8 @@ Exit status: 0 if every input transformed, 1 otherwise.
 }
 
 func compileStylesheet(path string, resolver *xslt.FileResolver, schemas xsd.Resolver,
-	xpathVersion string, compat xslt.Compatibility) (*xslt.Stylesheet, error) {
+	xpathVersion string, static map[string]xdm.Sequence,
+	compat xslt.Compatibility) (*xslt.Stylesheet, error) {
 	// Parsed from the file as it is read, rather than read whole and copied
 	// to a string: the two copies were live together through the parse.
 	f, err := os.Open(path)
@@ -447,6 +455,7 @@ func compileStylesheet(path string, resolver *xslt.FileResolver, schemas xsd.Res
 		BaseURI:        abs,
 		XPathVersion:   v,
 		Compat:         compat,
+		StaticParams:   static,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("compiling stylesheet: %w", err)

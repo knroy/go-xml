@@ -53,7 +53,7 @@ func streamRun(t *testing.T, sheetSrc, in string, cfg transformCfg) (string, int
 	if cfg.resolver == nil {
 		cfg.resolver = fileResolver(t, filepath.Dir(in), dir)
 	}
-	sheet, err := compileStylesheet(sheetPath, cfg.resolver, schemaFiles{cfg.resolver}, "", xslt.Compatibility{})
+	sheet, err := compileStylesheet(sheetPath, cfg.resolver, schemaFiles{cfg.resolver}, "", nil, xslt.Compatibility{})
 	if err != nil {
 		t.Fatal(err)
 	}
