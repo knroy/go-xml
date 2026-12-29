@@ -550,7 +550,7 @@ go-xml -xsl split.xsl -result-dir ./out catalogue.xml
 | `-timezone` | implicit timezone in minutes |
 | `-track-positions` | record source line/column; see below |
 | `-validate strict\|lax` | validate each source against the schema the stylesheet imports with `xsl:import-schema`, so its nodes carry schema types and atomise to typed values; `lax` skips an undeclared document element. A streamed source is validated as it is read |
-| `-result-dir` | where `xsl:result-document` outputs with an `href` are written; one with no `href` goes to the principal output instead |
+| `-result-dir` | where `xsl:result-document` outputs with an `href` are written; one with no `href` goes to the principal output instead. The `href` must be relative: an absolute path or an absolute URI (`http://…`, `file:///…`) is refused |
 | `-keep-going` | continue a batch past a failure, still exiting non-zero |
 
 The exit status is 0 only if every input transformed.
@@ -1025,7 +1025,15 @@ Every remote-reference mechanism is off unless you turn it on.
   returned to the caller on `Result.Secondary`; a transform that can create
   files anywhere the process can write is a decision the caller should make.
   The CLI opts in with `-result-dir` and refuses any `href` resolving outside
-  it, symlinks included. An `xsl:result-document` with no `href` names no file
+  it, symlinks included, and any `href` that is an absolute path or an
+  absolute URI (one with a scheme, such as `http://example.org/x.xml`). The
+  `href` itself must be a URI Reference (XSLT 3.0 §25.1, §5.8), and one that
+  is not is a dynamic error, in the library and the CLI alike: a `%` must
+  introduce a two-digit hex escape, and `[` and `]` may appear only around an
+  IPv6 literal host, so `href="result-[1].xml"` is refused — write
+  `result-%5B1%5D.xml`. A space or a non-ASCII character is fine, since the
+  escaping §5.8 applies covers it. The specification assigns no error code, so
+  the error carries none. An `xsl:result-document` with no `href` names no file
   at all: section 24.3 leaves the current output URI at the base output URI, so
   it is written to the principal output, and needs no flag. The CLI sets that
   base output URI from where the output actually goes — the `-o` file, the

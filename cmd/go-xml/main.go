@@ -743,6 +743,22 @@ func isPlatformAbsolute(href string) bool {
 	return false
 }
 
+// hasURIScheme reports whether href is an absolute URI: it opens with a
+// scheme, ALPHA *( ALPHA / DIGIT / "+" / "-" / "." ) ":". Joined as a path,
+// "http://example.org/x.xml" became <result-dir>/http:/example.org/x.xml.
+func hasURIScheme(href string) bool {
+	for i := 0; i < len(href); i++ {
+		c := href[i]
+		switch {
+		case c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z':
+		case i > 0 && (c >= '0' && c <= '9' || c == '+' || c == '-' || c == '.'):
+		default:
+			return i > 0 && c == ':'
+		}
+	}
+	return false
+}
+
 func writeSecondary(results []xslt.SecondaryResult, dir string) error {
 	if len(results) == 0 {
 		return nil
@@ -772,7 +788,7 @@ func writeSecondary(results []xslt.SecondaryResult, dir string) error {
 		// safely contained but writes somewhere the stylesheet did not name —
 		// and a caller reading the href back would look in the wrong place.
 		href := filepath.FromSlash(r.Href)
-		if filepath.IsAbs(href) || isPlatformAbsolute(r.Href) {
+		if filepath.IsAbs(href) || isPlatformAbsolute(r.Href) || hasURIScheme(r.Href) {
 			return fmt.Errorf(
 				"xsl:result-document href %q is absolute; it must be relative to -result-dir",
 				r.Href)
