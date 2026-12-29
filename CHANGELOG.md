@@ -12,6 +12,10 @@ breaking change means 2.0 with a new module path. See *Stability* below.
 |---|---|---|
 | The `go-xml` command never streamed its source: it always parsed the document into a tree and called `Transform`, so `xsl:mode streamable="yes"` ran on the tree, and the result was held whole ([#40](https://github.com/knroy/go-xml/issues/40)) | The command reads each source through `TransformReader`, which streams a streamable initial mode and otherwise runs on the tree, and writes the principal result to `Output` as it is made: a streamable `shallow-copy` of a 12 MB document peaks at 25 MB of RSS rather than 405 MB, with the same output in 1.5 times the time, and one of 267 MB, which the tree path refused, also at 25 MB. `-validate` is `SourceValidation`, so a streamed source is validated as it is read. `-o` is written to a temporary file renamed over it on success, so a failed run leaves it as it was. `-xinclude` still builds the tree. | [`34977f7`][34977f7] |
 | The CLI could not raise the 10,000,000-node input limit, which a streamed input is held to too | `-max-nodes N` (`-1` removes it). | [`34977f7`][34977f7] |
+| `go-xml -xsl -p` could not set a static `xsl:param`: the value was silently ignored ([#45](https://github.com/knroy/go-xml/issues/45)) | `-p` values go to the static phase and to the transform, as `xs:untypedAtomic`, so `-p flag=true` converts to `as="xs:boolean"`. | [`ab98299`][ab98299] |
+| A supplied global parameter was not converted to its declared type: an `xs:string` reached an `as="xs:integer"` parameter unchanged (§9.2.1) | The value is converted by the function conversion rules; one that will not convert is `XTTE0590`. | [`97fd71b`][97fd71b] |
+| `xsl:result-document href="result-[1].xml"` was accepted, as was a `%` that begins no escape; neither is a URI Reference (§25.1, [#44](https://github.com/knroy/go-xml/issues/44)) | A dynamic error before anything is written. Square brackets are allowed only around an IPv6 literal host. | [`0e8369c`][0e8369c] |
+| The CLI wrote an absolute-URI href such as `http://example.org/x.xml` to `<result-dir>/http:/example.org/x.xml` | An href with a URI scheme is refused as absolute, like an absolute path. | [`d794b83`][d794b83] |
 
 ## v2.3.1 — 2026-11-13
 
@@ -3318,4 +3322,8 @@ here so every entry in this file sits under a release.
 [e34e85c]: https://github.com/knroy/go-xml/commit/e34e85c
 [83902a6]: https://github.com/knroy/go-xml/commit/83902a6
 [34977f7]: https://github.com/knroy/go-xml/commit/34977f7
+[ab98299]: https://github.com/knroy/go-xml/commit/ab98299
+[97fd71b]: https://github.com/knroy/go-xml/commit/97fd71b
+[0e8369c]: https://github.com/knroy/go-xml/commit/0e8369c
+[d794b83]: https://github.com/knroy/go-xml/commit/d794b83
 [94cff9e]: https://github.com/knroy/go-xml/commit/94cff9e
