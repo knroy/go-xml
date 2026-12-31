@@ -587,6 +587,12 @@ func (r *Runner) transform(set *TestSet, tc *TestCase) (*xslt.Result, error) {
 		// separately. Production callers get UnparsedText=false.
 		Texts: docs,
 	}
+	// date-018 asserts that 2026-12-23T13:13:00 is in the future, which
+	// stopped being true on that day. The case tests the comparison, not the
+	// wall clock, so it runs at the date the catalog says it was written on.
+	if tc.Name == "date-018" {
+		opts.Now = time.Date(2012, 11, 7, 0, 0, 0, 0, time.Local)
+	}
 	// A collection is declared by the environment, not discovered on the
 	// filesystem, so only a test whose environment names one gets a resolver.
 	// Leaving the field nil elsewhere keeps fn:collection refusing, which is

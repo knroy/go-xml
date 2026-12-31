@@ -16,6 +16,7 @@ breaking change means 2.0 with a new module path. See *Stability* below.
 | A supplied global parameter was not converted to its declared type: an `xs:string` reached an `as="xs:integer"` parameter unchanged (§9.2.1) | The value is converted by the function conversion rules; one that will not convert is `XTTE0590`. | [`97fd71b`][97fd71b] |
 | `xsl:result-document href="result-[1].xml"` was accepted, as was a `%` that begins no escape; neither is a URI Reference (§25.1, [#44](https://github.com/knroy/go-xml/issues/44)) | A dynamic error before anything is written. Square brackets are allowed only around an IPv6 literal host. | [`0e8369c`][0e8369c] |
 | The CLI wrote an absolute-URI href such as `http://example.org/x.xml` to `<result-dir>/http:/example.org/x.xml` | An href with a URI scheme is refused as absolute, like an absolute path. | [`d794b83`][d794b83] |
+| The W3C case `date-018` assumes 2026-12-23 is in the future, so both XSLT suite lanes fell one below the ratchet on every branch from that day | The suite runner pins the clock for that case to its catalog date. | — |
 
 ## v2.3.1 — 2026-11-13
 

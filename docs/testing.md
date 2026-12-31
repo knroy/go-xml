@@ -1017,6 +1017,12 @@ the other fixes added rows to the existing tables (`mainCases`, `coreBodies`,
 `l7Rows`, `accumReadDecls`, `tryOutSheets`, `TestStreamDocCopyEvents`).
 
 
+**One case runs on a pinned clock.** The W3C case `date-018` asserts that
+`2026-12-23T13:13:00` is later than `current-dateTime()`, which stopped being
+true on that day and cost both XSLT lanes one passing case on every branch.
+The runner (`tests/xslts/runner.go`) sets `TransformOptions.Now` to
+2012-11-07, the date the catalog records for the case, for that case alone.
+
 ## The ratchet
 
 `tests/ratchet.txt` records the highest passing count this repository has
