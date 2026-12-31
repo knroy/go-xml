@@ -17,6 +17,7 @@ breaking change means 2.0 with a new module path. See *Stability* below.
 | `xsl:result-document href="result-[1].xml"` was accepted, as was a `%` that begins no escape; neither is a URI Reference (§25.1, [#44](https://github.com/knroy/go-xml/issues/44)) | A dynamic error before anything is written. Square brackets are allowed only around an IPv6 literal host. | [`0e8369c`][0e8369c] |
 | The CLI wrote an absolute-URI href such as `http://example.org/x.xml` to `<result-dir>/http:/example.org/x.xml` | An href with a URI scheme is refused as absolute, like an absolute path. | [`d794b83`][d794b83] |
 | The W3C case `date-018` assumes 2026-12-23 is in the future, so both XSLT suite lanes fell one below the ratchet on every branch from that day | The suite runner pins the clock for that case to its catalog date. | — |
+| The c14n differential failed on every case under xmlsec1 1.3 (Ubuntu 26.04 runners): `KEY-NOT-FOUND`, then no stored buffers, then seven expected differences that 1.3 no longer has | The test passes `--lax-key-search` and `--verbose` where xmlsec1 has them and expects the seven DTD differences of a 1.2 only. | — |
 
 ## v2.3.1 — 2026-11-13
 

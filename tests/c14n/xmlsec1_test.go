@@ -37,6 +37,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -62,20 +63,12 @@ type xsDifference struct {
 }
 
 // xmlsec1Differences lists the inputs on which xmlsec1 (measured: 1.2.41 and
-// 1.2.39, both over libxml2 2.9.14) differs from this package, each stated in
+// 1.2.39, both over libxml2 2.9.14, and 1.3.9 over 2.15.2) differs from this package, each stated in
 // docs/c14n.md, "Where xmlsec1 differs". The test fails if xmlsec1 produces anything other than the
 // octets an entry derives, including this package's own output, so an entry
 // must be removed the day xmlsec1 agrees. Nothing may be added here without a
 // spec-grounded reason.
 var xmlsec1Differences = []xsDifference{
-	{input: "dtd-default-attr", reason: xsNoDTDDefaults, xmlsec1: xsDrop(` attr="dflt"`)},
-	{input: "dtd-default-ns-attr", reason: xsNoDTDDefaults, xmlsec1: xsDrop(` p:a="v"`)},
-	{input: "dtd-internal-entity", refusal: "Node XML_ENTITY_REF_NODE is invalid here",
-		reason: "xmlsec1's command line does not replace entity references, and libxml2's canonicalizer refuses the entity reference node left in the tree; C14N 1.0 §1.1: \"Character and parsed entity references are replaced\""},
-	{input: "c14n10/3.7-document-subset", reason: xsNoXMLSpaceDefault, xmlsec1: xsXMLSpaceDefault},
-	{input: "c14n11/3.8-xml-attributes", reason: xsNoXMLSpaceDefault, xmlsec1: xsXMLSpaceDefault},
-	{input: "xmlbase-c14n11spec-102", reason: xsNoXMLSpaceDefault, xmlsec1: xsXMLSpaceDefault},
-	{input: "xmlbase-c14n11spec2-102", reason: xsNoXMLSpaceDefault, xmlsec1: xsXMLSpaceDefault},
 	{input: "c14n10/4.7-default-ns-a",
 		reason: "libxml2 models e2's xmlns=\"\" as a namespace node and, e2 being outside the node set, renders it as text; XPath 1.0 §5.4 gives an undeclaration no namespace node, so there is nothing to render (C14N 1.0 §4.7 expects only that e3 not take on e1's default namespace)",
 		xmlsec1: func(r xsRef, ours string) string {
@@ -237,6 +230,21 @@ func documentElement(doc *xdm.Node) *xdm.Node {
 	return nil
 }
 
+// xmlsec12Differences are the differences that xmlsec1 1.2 has and 1.3 does
+// not: 1.3 (measured: 1.3.9 over libxml2 2.15.2) adds DTD default attributes
+// and replaces entity references, and so agrees with this package on all
+// seven. TestC14NDifferentialXMLSec1 expects them of a 1.2 only.
+var xmlsec12Differences = []xsDifference{
+	{input: "dtd-default-attr", reason: xsNoDTDDefaults, xmlsec1: xsDrop(` attr="dflt"`)},
+	{input: "dtd-default-ns-attr", reason: xsNoDTDDefaults, xmlsec1: xsDrop(` p:a="v"`)},
+	{input: "dtd-internal-entity", refusal: "Node XML_ENTITY_REF_NODE is invalid here",
+		reason: "xmlsec1's command line does not replace entity references, and libxml2's canonicalizer refuses the entity reference node left in the tree; C14N 1.0 §1.1: \"Character and parsed entity references are replaced\""},
+	{input: "c14n10/3.7-document-subset", reason: xsNoXMLSpaceDefault, xmlsec1: xsXMLSpaceDefault},
+	{input: "c14n11/3.8-xml-attributes", reason: xsNoXMLSpaceDefault, xmlsec1: xsXMLSpaceDefault},
+	{input: "xmlbase-c14n11spec-102", reason: xsNoXMLSpaceDefault, xmlsec1: xsXMLSpaceDefault},
+	{input: "xmlbase-c14n11spec2-102", reason: xsNoXMLSpaceDefault, xmlsec1: xsXMLSpaceDefault},
+}
+
 // xmlsec1Bin returns the path of xmlsec1, skipping the test when it is absent
 // unless GOXML_C14N_XMLSEC1=1 demands it.
 func xmlsec1Bin(t *testing.T) string {
@@ -259,6 +267,29 @@ const (
 	resEnd   = "\n== Result - end buffer\n"
 )
 
+// xmlsec1Help is the --sign help of the xmlsec1 on the PATH, which is how a
+// flag that 1.3 added and 1.2 rejects is detected.
+var xmlsec1Help = sync.OnceValue(func() []byte {
+	out, _ := exec.Command("xmlsec1", "--help-sign").CombinedOutput()
+	return out
+})
+
+// since13 is flag where this xmlsec1 has it, and nothing where it does not.
+func since13(flag string) []string {
+	if bytes.Contains(xmlsec1Help(), []byte(flag)) {
+		return []string{flag}
+	}
+	return nil
+}
+
+// signCommand is xmlsec1 --sign with args. xmlsec1 1.3 finds a key only
+// through the signature's KeyInfo unless --lax-key-search is given, and the
+// templates here carry none, so every signing was KEY-NOT-FOUND (measured:
+// 1.3.9); 1.2 has no such flag and always searched that way.
+func signCommand(bin string, args ...string) *exec.Cmd {
+	return exec.Command(bin, slices.Concat([]string{"--sign"}, since13("--lax-key-search"), args)...)
+}
+
 // runXMLSec1 signs env and returns each reference's pre-digest octets, in
 // SignedInfo order, or, when xmlsec1 fails, its diagnostics. The digest
 // xmlsec1 printed after each buffer is checked against the buffer, so a parse
@@ -274,7 +305,8 @@ func runXMLSec1(t *testing.T, bin, env string, n int) (bufs [][]byte, refused st
 		t.Fatal(err)
 	}
 	var stderr bytes.Buffer
-	cmd := exec.Command(bin, "--sign", "--hmackey", key, "--store-references", in)
+	// 1.3 prints the stored buffers only under --verbose (measured: 1.3.9).
+	cmd := signCommand(bin, slices.Concat(since13("--verbose"), []string{"--hmackey", key, "--store-references", in})...)
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
 	if err != nil {
@@ -570,6 +602,9 @@ func subsetCases(t *testing.T) []subsetCase {
 // TestC14NDifferentialXMLSec1 compares this package with a live xmlsec1.
 func TestC14NDifferentialXMLSec1(t *testing.T) {
 	bin := xmlsec1Bin(t)
+	if since13("--lax-key-search") == nil {
+		xmlsec1Differences = append(xmlsec1Differences, xmlsec12Differences...)
+	}
 	x := &xsTally{total: map[string]int{}, same: map[string]int{}, differ: map[string]int{}, seen: map[string]bool{}, used: map[string]bool{}}
 
 	// Whole documents: the xmllint corpus, six algorithms, plus Exclusive
@@ -711,7 +746,7 @@ func TestC14NThroughputXMLSec1(t *testing.T) {
 	// signing time.
 	xmlsec := func(r int) (wall, sign time.Duration) {
 		wall = fastest(3, func() {
-			out, err := exec.Command(bin, "--sign", "--repeat", fmt.Sprint(r), "--hmackey", key, "--output", os.DevNull, in).CombinedOutput()
+			out, err := signCommand(bin, "--repeat", fmt.Sprint(r), "--hmackey", key, "--output", os.DevNull, in).CombinedOutput()
 			if err != nil {
 				t.Fatalf("xmlsec1: %v\n%s", err, out)
 			}
