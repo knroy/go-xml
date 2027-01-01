@@ -1314,6 +1314,16 @@ func (rt *runtime) evalGlobals(s *Stylesheet, opts TransformOptions) error {
 			case ok:
 				// A caller names a parameter by its declared name, not by
 				// the package-qualified one the binding uses.
+				//
+				// XSLT 3.0 section 9.2.1: a supplied value is converted to
+				// the declared type by the function conversion rules, and
+				// one that will not convert is XTTE0590 -- as a static
+				// parameter's supplied value already is (static.go).
+				supplied, err := g.asType.convertAsLazy(supplied,
+					func() string { return "$" + g.Name.Lexical() }, "XTTE0590")
+				if err != nil {
+					return err
+				}
 				lv = xpath.ReadyVar(supplied)
 			case g.Required:
 				return fmt.Errorf("XTDE0050: required parameter $%s was not supplied",

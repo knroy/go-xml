@@ -21,7 +21,7 @@ let something through, and the column that matters is the last one.
 
 | layer | count | catches | misses |
 |---|---:|---|---|
-| **Unit tests** | 3,690 | a plausible implementation that is quietly wrong | anything nobody thought to write a test for |
+| **Unit tests** | 3,706 | a plausible implementation that is quietly wrong | anything nobody thought to write a test for |
 | **Limit boundary tests** | 14 tests | an off-by-one or an overflow at the edge of a configurable limit | a limit nobody added to the inventory |
 | **Race detector** | same tests | shared state a single-goroutine run never reveals | a data race on a path no test walks |
 | **W3C conformance suites** | 152,260 cases | systematic divergence from the specification | what the suites do not ask about — see below |
@@ -1016,6 +1016,12 @@ Each compares the streamed run with the tree's and asserts whether it streamed;
 the other fixes added rows to the existing tables (`mainCases`, `coreBodies`,
 `l7Rows`, `accumReadDecls`, `tryOutSheets`, `TestStreamDocCopyEvents`).
 
+
+**One case runs on a pinned clock.** The W3C case `date-018` asserts that
+`2026-12-23T13:13:00` is later than `current-dateTime()`, which stopped being
+true on that day and cost both XSLT lanes one passing case on every branch.
+The runner (`tests/xslts/runner.go`) sets `TransformOptions.Now` to
+2012-11-07, the date the catalog records for the case, for that case alone.
 
 ## The ratchet
 

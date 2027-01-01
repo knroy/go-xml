@@ -35,10 +35,10 @@ func TestCLIInputMissingFile(t *testing.T) {
 	q := filepath.Join(dir, "q.xq")
 	writeSchema(t, q, `.`)
 
-	if _, err := compileStylesheet(missing, nil, nil, "", xslt.Compatibility{}); err == nil || err.Error() != want {
+	if _, err := compileStylesheet(missing, nil, nil, "", nil, xslt.Compatibility{}); err == nil || err.Error() != want {
 		t.Errorf("stylesheet: %v, want %q", err, want)
 	}
-	sheet, err := compileStylesheet(sheetPath, nil, nil, "", xslt.Compatibility{})
+	sheet, err := compileStylesheet(sheetPath, nil, nil, "", nil, xslt.Compatibility{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,7 +74,7 @@ func TestCLIInputSizeLimit(t *testing.T) {
 	writeSchema(t, sheetPath, `<xsl:stylesheet version="3.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform"/>`)
 	q := filepath.Join(dir, "q.xq")
 	writeSchema(t, q, `.`)
-	sheet, err := compileStylesheet(sheetPath, nil, nil, "", xslt.Compatibility{})
+	sheet, err := compileStylesheet(sheetPath, nil, nil, "", nil, xslt.Compatibility{})
 	if err != nil {
 		t.Fatal(err)
 	}

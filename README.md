@@ -139,7 +139,7 @@ and maintains it as a project of his own.
 | **XSD 1.1** | 99.90% instance (26,218 of 26,244); **99.97%** schema-validity (15,350 of 15,354); opt-in via `Version11` |
 | **RELAX NG** | 100.00% of James Clark's spectest (965 of 965 assertions); XML and compact syntax, from Go and from `go-xml validate -rng` |
 | **DTD** | content models, attribute defaults, enumerations, `ID`/`IDREF`; external subset, parameter entities across both subsets, conditional sections — via `dtd.Load` with a caller-supplied resolver, nothing fetched by default |
-| **Tests** | 3,690 `func Test` declarations, clean under `-race` (a few subtests skip without the corpora below) |
+| **Tests** | 3,706 `func Test` declarations, clean under `-race` (a few subtests skip without the corpora below) |
 | **Production schemas** | UBL 2.1, UN/CEFACT CII, Factur-X/ZUGFeRD, Peppol BIS 3.0 — 88 schemas load, instances validate clean |
 | **API** | 1.2; the exported surface is stable and additive over 1.1, and a breaking change means 2.0 with a new module path |
 
@@ -535,24 +535,49 @@ go-xml -xsl split.xsl -result-dir ./out catalogue.xml
 |---|---|
 | `-xsl` | the stylesheet to apply (required) |
 | `-o` | write to a file instead of stdout |
-| `-p name=value` | supply a top-level `xsl:param`; repeatable |
+| `-p name=value` | supply a top-level `xsl:param`, static (`static="yes"`) or not; repeatable. A name in a namespace is written `{uri}local`. The value is supplied as `xs:untypedAtomic`, so it is converted to the type the parameter declares (`-p n=5` for `as="xs:integer"`, `-p flag=true` for `as="xs:boolean"`); one that will not convert is `XTTE0590` |
 | `-allow-dir` | open `xsl:include`/`xsl:import`/`xsl:import-schema`/`doc()`/`document()` to further directories, each covering its subdirectories to any depth; the stylesheet's own directory is always readable. Empty or whitespace segments are ignored, never read as the working directory. It says *where*, not *what*: raw text, external entities and XInclude each need their own flag as well |
 | `-allow-doctype` | permit a `DOCTYPE` in the source |
 | `-catalog DIR` | answer `xsl:import-schema`'s references to the W3C schemas (`XMLSchema.xsd`, `xml.xsd`) from local copies in `DIR` instead of leaving them unresolved; see [validation.md](docs/validation.md#resolving-schemalocation) |
 | `-timeout` | bound the transform, and the `-xinclude` pass before it (default 60s) |
 | `-max-items N` | items the transform may materialise (default 5,000,000; `-1` removes the bound) |
 | `-max-bytes N` | largest input document (default 64 MB; `-1` removes the limit) |
+| `-max-nodes N` | most nodes in the input document (default 10,000,000; `-1` removes the limit); a streamed input is held to it too |
 | `-initial-template` | start at a named template instead of matching the root; no input document is then needed |
 | `-mode` | initial mode for `apply-templates` |
 | `-messages` | print `xsl:message` output to stderr |
 | `-now` | pin `fn:current-dateTime` (RFC 3339) |
 | `-timezone` | implicit timezone in minutes |
 | `-track-positions` | record source line/column; see below |
-| `-validate strict\|lax` | validate each source against the schema the stylesheet imports with `xsl:import-schema` before the transform, so its nodes carry schema types and atomise to typed values; `lax` skips an undeclared document element |
-| `-result-dir` | where `xsl:result-document` outputs with an `href` are written; one with no `href` goes to the principal output instead |
+| `-validate strict\|lax` | validate each source against the schema the stylesheet imports with `xsl:import-schema`, so its nodes carry schema types and atomise to typed values; `lax` skips an undeclared document element. A streamed source is validated as it is read |
+| `-result-dir` | where `xsl:result-document` outputs with an `href` are written; one with no `href` goes to the principal output instead. The `href` must be relative: an absolute path or an absolute URI (`http://…`, `file:///…`) is refused |
 | `-keep-going` | continue a batch past a failure, still exiting non-zero |
 
 The exit status is 0 only if every input transformed.
+
+Each source is read through `Stylesheet.TransformReader`, so a stylesheet
+whose initial mode is streamable (`<xsl:mode streamable="yes"/>`, or the mode
+`-mode` names) streams the principal input instead of building its tree, with
+no flag to set; any other stylesheet is parsed and run on the tree, with the
+same output. `-xinclude` keeps the tree, since it needs the finished
+document. As XSLT 3.0 §2.3.2 requires, a global variable cannot read the
+source as its context item in a streamable initial mode (`XPDY0002`).
+
+The principal result is written as it is produced
+(`TransformOptions.Output`), so a streamed filter over a large document runs
+in flat memory: a streamable `shallow-copy` of a 12 MB document peaks at
+25 MB of RSS rather than the tree's 405 MB, in about 1.5 times the time, and
+one of 267 MB also at 25 MB. The input limits still apply to a streamed source, so a
+large one needs `-max-bytes -1` and, past ten million nodes, `-max-nodes -1`.
+With `-o` the result goes to a temporary file beside the destination that
+replaces it only when the transform succeeds, so a failed run leaves the
+file as it was, and `-o` may name the input (a device, or a file in a
+directory the user cannot write, is written in place). On stdout, output
+written before a failure cannot be taken back.
+
+```sh
+go-xml -xsl filter.xsl -max-bytes -1 -max-nodes -1 -o out.xml huge.xml
+```
 
 The CLI does not link `net/http`: `HTTPResolver` lives in its own package,
 `xsd/xsdnet`, which the CLI does not import.
@@ -1000,7 +1025,15 @@ Every remote-reference mechanism is off unless you turn it on.
   returned to the caller on `Result.Secondary`; a transform that can create
   files anywhere the process can write is a decision the caller should make.
   The CLI opts in with `-result-dir` and refuses any `href` resolving outside
-  it, symlinks included. An `xsl:result-document` with no `href` names no file
+  it, symlinks included, and any `href` that is an absolute path or an
+  absolute URI (one with a scheme, such as `http://example.org/x.xml`). The
+  `href` itself must be a URI Reference (XSLT 3.0 §25.1, §5.8), and one that
+  is not is a dynamic error, in the library and the CLI alike: a `%` must
+  introduce a two-digit hex escape, and `[` and `]` may appear only around an
+  IPv6 literal host, so `href="result-[1].xml"` is refused — write
+  `result-%5B1%5D.xml`. A space or a non-ASCII character is fine, since the
+  escaping §5.8 applies covers it. The specification assigns no error code, so
+  the error carries none. An `xsl:result-document` with no `href` names no file
   at all: section 24.3 leaves the current output URI at the base output URI, so
   it is written to the principal output, and needs no flag. The CLI sets that
   base output URI from where the output actually goes — the `-o` file, the
@@ -1521,7 +1554,7 @@ back, is in [docs/testing.md](docs/testing.md).
 
 | method | what it catches | what it misses |
 |---|---|---|
-| **Unit tests** (3,690 `func Test` declarations) | places where a plausible implementation is quietly wrong | anything nobody thought to write a test for |
+| **Unit tests** (3,706 `func Test` declarations) | places where a plausible implementation is quietly wrong | anything nobody thought to write a test for |
 | **Spec inventories** | features absent entirely | features present but behaving wrongly |
 | **Saxon differential** | subtle behavioural divergence on real stylesheets | constructs the corpora do not use |
 | **W3C QT3 suite** | systematic conformance across 22,054 XPath and 30,530 XQuery cases | XSLT (it is an XPath suite) |
